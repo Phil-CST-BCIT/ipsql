@@ -10,13 +10,14 @@ import (
 	"golang.org/x/term"
 )
 
+// Connect establishes and returns a database connection.
 func Connect(host, db, user string, port int) (*pgx.Conn, error) {
 	conninfo := fmt.Sprintf("host=%s port=%d dbname=%s user=%s sslmode=prefer", host, port, db, user)
 	cfg, err := pgx.ParseConfig(conninfo)
 	if err != nil {
 		return nil, err
 	}
-
+	// todo: manage ENV in a central place
 	if pwd := os.Getenv("PGPASSWORD"); pwd != "" {
 		cfg.Password = pwd
 	} else {

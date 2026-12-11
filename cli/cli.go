@@ -8,6 +8,7 @@ import (
 	flag "github.com/spf13/pflag"
 )
 
+// PgCfg contains connection info for the database
 type PgCfg struct {
 	Host      string
 	Port      int
@@ -16,6 +17,7 @@ type PgCfg struct {
 	MCPServer string
 }
 
+// ParseFlags reads and parses flags from the cli and return a PgCfg
 func ParseFlags() PgCfg {
 	// create a named set of flags
 	fs := flag.NewFlagSet("ipsql", flag.ContinueOnError)
