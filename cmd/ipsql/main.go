@@ -25,7 +25,7 @@ func run() error {
 	cfg := config.ParseFlags()
 	fmt.Printf("Connecting to %s:%d, %s, %s\n", cfg.Host, cfg.Port, cfg.Dbname, cfg.Username)
 
-	conn, err := pg.Connect(cfg.Host, cfg.Dbname, cfg.Username, cfg.Port)
+	conn, err := pg.Connect(context.Background(), cfg.Host, cfg.Dbname, cfg.Username, cfg.Port)
 	if err != nil {
 		return fmt.Errorf("unable to connect to database: %w", err)
 	}

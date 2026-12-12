@@ -12,7 +12,7 @@ import (
 )
 
 // Connect establishes and returns a database connection.
-func Connect(host, db, user string, port int) (*pgx.Conn, error) {
+func Connect(ctx context.Context, host, db, user string, port int) (*pgx.Conn, error) {
 	cfg, err := pgx.ParseConfig(connString(host, db, user, port))
 	if err != nil {
 		return nil, err
@@ -30,7 +30,7 @@ func Connect(host, db, user string, port int) (*pgx.Conn, error) {
 		cfg.Password = string(bytePassword)
 	}
 
-	return pgx.ConnectConfig(context.TODO(), cfg)
+	return pgx.ConnectConfig(ctx, cfg)
 }
 
 // connString builds a keyword/value connection string with every value quoted,
