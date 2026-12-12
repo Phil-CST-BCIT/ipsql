@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"strings"
@@ -66,6 +67,11 @@ func advise(ctx context.Context, client *http.Client, sql string, getPlan func(c
 		endpoint.Hostname() == "" || endpoint.User != nil || endpoint.RawQuery != "" || endpoint.Fragment != "" {
 		return "", errors.New("IPSQL_MODEL_BASE_URL must be an HTTP(S) API base URL without credentials, a query, or a fragment")
 	}
+	// The API key is sent on every request, so plaintext HTTP is only allowed
+	// when the traffic never leaves this machine.
+	if endpoint.Scheme == "http" && !isLoopbackHost(endpoint.Hostname()) {
+		return "", errors.New("IPSQL_MODEL_BASE_URL must use https unless the host is localhost or a loopback address")
+	}
 	endpoint = endpoint.JoinPath("chat/completions")
 
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
@@ -115,6 +121,17 @@ func advise(ctx context.Context, client *http.Client, sql string, getPlan func(c
 		return "", errors.New("model returned no final advice")
 	}
 	return strings.TrimSpace(reply.Content), nil
+}
+
+// isLoopbackHost reports whether host is "localhost" or a literal loopback IP
+// (127.0.0.0/8 or ::1). Other names are not resolved, since DNS could point
+// them anywhere.
+func isLoopbackHost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip, err := netip.ParseAddr(host)
+	return err == nil && ip.Unmap().IsLoopback()
 }
 
 func complete(ctx context.Context, client *http.Client, endpoint, key, modelID string, messages []message, choice any) (message, error) {
