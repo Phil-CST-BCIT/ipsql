@@ -11,9 +11,14 @@ import (
 	"golang.org/x/term"
 )
 
+// ConnInfoEnv names the environment variable that carries ipsql's connection
+// string to the ipsql-mcp server, so plans come from the database the user
+// connected to. The password travels separately, in PGPASSWORD.
+const ConnInfoEnv = "IPSQL_PG_CONNINFO"
+
 // Connect establishes and returns a database connection.
 func Connect(ctx context.Context, host, db, user string, port int) (*pgx.Conn, error) {
-	cfg, err := pgx.ParseConfig(connString(host, db, user, port))
+	cfg, err := pgx.ParseConfig(ConnString(host, db, user, port))
 	if err != nil {
 		return nil, err
 	}
@@ -33,10 +38,11 @@ func Connect(ctx context.Context, host, db, user string, port int) (*pgx.Conn, e
 	return pgx.ConnectConfig(ctx, cfg)
 }
 
-// connString builds a keyword/value connection string with every value quoted,
+// ConnString builds a keyword/value connection string with every value quoted,
 // so user-supplied values cannot contain spaces that break parsing or inject
-// extra keywords such as a different host.
-func connString(host, db, user string, port int) string {
+// extra keywords such as a different host. Its settings take precedence over
+// PG* environment variables and service files.
+func ConnString(host, db, user string, port int) string {
 	return fmt.Sprintf("host=%s port=%d dbname=%s user=%s sslmode=prefer",
 		quote(host), port, quote(db), quote(user))
 }

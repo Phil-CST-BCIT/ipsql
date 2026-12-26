@@ -7,9 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"reflect"
 	"time"
 
+	"github.com/Phil-CST-BCIT/ipsql.git/internal/pg"
 	"github.com/bytebase/pgparser/nodes"
 	"github.com/bytebase/pgparser/parser"
 	"github.com/jackc/pgx/v5"
@@ -28,14 +30,10 @@ type planOutput struct {
 // client disconnects. It connects with PostgreSQL's standard environment
 // variables and password file, and never prompts.
 func Serve(ctx context.Context) error {
-	// Use PostgreSQL's connection environment and password file with no terminal prompts.
-	config, err := pgx.ParseConfig("")
+	config, err := connConfig()
 	if err != nil {
-		return errors.New("invalid PostgreSQL connection configuration")
+		return err
 	}
-	config.RuntimeParams["standard_conforming_strings"] = "on"
-	config.RuntimeParams["statement_timeout"] = "10s"
-	config.DefaultQueryExecMode = pgx.QueryExecModeExec
 
 	server := mcp.NewServer(&mcp.Implementation{Name: "ipsql-mcp", Version: "0.1.0"}, nil)
 	mcp.AddTool(server, &mcp.Tool{
@@ -51,6 +49,22 @@ func Serve(ctx context.Context) error {
 		return nil, planOutput{Plan: plan}, err
 	})
 	return server.Run(ctx, &mcp.StdioTransport{})
+}
+
+// connConfig reads the connection ipsql passes in pg.ConnInfoEnv, so plans
+// come from the database the user connected to. Its settings override PG*
+// environment variables; the password comes from PGPASSWORD or the password
+// file. Run standalone without it, the server uses the PG* environment alone.
+// It never prompts.
+func connConfig() (*pgx.ConnConfig, error) {
+	config, err := pgx.ParseConfig(os.Getenv(pg.ConnInfoEnv))
+	if err != nil {
+		return nil, errors.New("invalid PostgreSQL connection configuration")
+	}
+	config.RuntimeParams["standard_conforming_strings"] = "on"
+	config.RuntimeParams["statement_timeout"] = "10s"
+	config.DefaultQueryExecMode = pgx.QueryExecModeExec
+	return config, nil
 }
 
 func getQueryPlan(ctx context.Context, config *pgx.ConnConfig, sql string) ([]json.RawMessage, error) {

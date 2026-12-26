@@ -35,9 +35,13 @@ func run() error {
 		}
 	}()
 
+	// \plan and \advise must use the same database, user and password as this session.
+	conninfo := pg.ConnString(cfg.Host, cfg.Dbname, cfg.Username, cfg.Port)
+	plans := planner.New(cfg.MCPServer, conninfo, conn.Config().Password)
+
 	return repl.Run(context.Background(), repl.Options{
 		Database: cfg.Dbname,
-		Handler:  meta.New(conn, planner.New(cfg.MCPServer), os.Stdout),
+		Handler:  meta.New(conn, plans, os.Stdout),
 		Out:      os.Stdout,
 		Err:      os.Stderr,
 	})
