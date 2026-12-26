@@ -26,7 +26,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
-	if err := mcpclient.WriteQueryPlan(ctx, flag.Args(), *sql, os.Stdout); err != nil {
+	if err := mcpclient.WriteQueryPlan(ctx, mcpclient.Server{Command: flag.Args()}, *sql, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		stop()
 		os.Exit(1)

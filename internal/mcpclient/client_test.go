@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -47,19 +48,22 @@ func runFakeServer(mode string) error {
 			return nil, fakePlan{}, nil
 		}
 		_, sawKey := os.LookupEnv("IPSQL_MODEL_API_KEY")
-		return nil, fakePlan{Plan: []map[string]any{{"sql": in.SQL, "sawKey": sawKey}}}, nil
+		return nil, fakePlan{Plan: []map[string]any{{
+			"sql": in.SQL, "sawKey": sawKey,
+			"database": os.Getenv("PGDATABASE"), "inherited": os.Getenv("IPSQL_TEST_INHERITED"),
+		}}}, nil
 	})
 	return server.Run(context.Background(), &mcp.StdioTransport{})
 }
 
-func fakeServer(t *testing.T, mode string) []string {
+func fakeServer(t *testing.T, mode string) Server {
 	t.Helper()
 	t.Setenv(fakeServerEnv, mode)
 	executable, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return []string{executable}
+	return Server{Command: []string{executable}}
 }
 
 func TestQueryPlan(t *testing.T) {
@@ -84,6 +88,41 @@ func TestQueryPlan(t *testing.T) {
 	}
 }
 
+func TestQueryPlanEnvOverrides(t *testing.T) {
+	t.Setenv("PGDATABASE", "inherited_db")
+	t.Setenv("IPSQL_TEST_INHERITED", "kept")
+	t.Setenv("IPSQL_MODEL_API_KEY", "secret")
+	server := fakeServer(t, "ok")
+	// An override cannot reintroduce the model API key either.
+	server.Env = []string{"PGDATABASE=session_db", "IPSQL_MODEL_API_KEY=secret"}
+	plan, err := QueryPlan(context.Background(), server, "SELECT 1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []struct {
+		Database  string `json:"database"`
+		Inherited string `json:"inherited"`
+		SawKey    bool   `json:"sawKey"`
+	}
+	if err := json.Unmarshal(plan, &got); err != nil {
+		t.Fatalf("decode plan %s: %v", plan, err)
+	}
+	if len(got) != 1 || got[0].Database != "session_db" || got[0].Inherited != "kept" || got[0].SawKey {
+		t.Fatalf("server saw %+v; want database=session_db, inherited=kept, no API key", got)
+	}
+}
+
+func TestServerEnv(t *testing.T) {
+	got := serverEnv(
+		[]string{"PATH=/bin", "PGHOST=other", "IPSQL_MODEL_API_KEY=k", "IPSQL_MODEL_API_KEY_HINT=h", "PGPASSWORD=old"},
+		[]string{"PGHOST=db", "IPSQL_MODEL_API_KEY=k2", "PGPASSWORD="},
+	)
+	want := []string{"PATH=/bin", "IPSQL_MODEL_API_KEY_HINT=h", "PGHOST=db", "PGPASSWORD="}
+	if !slices.Equal(got, want) {
+		t.Fatalf("serverEnv = %q; want %q", got, want)
+	}
+}
+
 func TestWriteQueryPlanIndents(t *testing.T) {
 	var out bytes.Buffer
 	if err := WriteQueryPlan(context.Background(), fakeServer(t, "ok"), "SELECT 1", &out); err != nil {
@@ -97,15 +136,15 @@ func TestWriteQueryPlanIndents(t *testing.T) {
 func TestQueryPlanErrors(t *testing.T) {
 	tests := []struct {
 		name    string
-		server  func(t *testing.T) []string
+		server  func(t *testing.T) Server
 		wantErr string
 	}{
-		{"no server", func(*testing.T) []string { return nil }, "executable is required"},
-		{"empty server", func(*testing.T) []string { return []string{""} }, "executable is required"},
-		{"missing executable", func(*testing.T) []string { return []string{"/nonexistent/ipsql-mcp"} }, "connect to MCP server"},
-		{"tool not advertised", func(t *testing.T) []string { return fakeServer(t, "missing-tool") }, "does not advertise get_query_plan"},
-		{"tool error", func(t *testing.T) []string { return fakeServer(t, "tool-error") }, `relation "t" does not exist`},
-		{"no plan", func(t *testing.T) []string { return fakeServer(t, "no-plan") }, "returned no structured plan"},
+		{"no server", func(*testing.T) Server { return Server{} }, "executable is required"},
+		{"empty server", func(*testing.T) Server { return Server{Command: []string{""}} }, "executable is required"},
+		{"missing executable", func(*testing.T) Server { return Server{Command: []string{"/nonexistent/ipsql-mcp"}} }, "connect to MCP server"},
+		{"tool not advertised", func(t *testing.T) Server { return fakeServer(t, "missing-tool") }, "does not advertise get_query_plan"},
+		{"tool error", func(t *testing.T) Server { return fakeServer(t, "tool-error") }, `relation "t" does not exist`},
+		{"no plan", func(t *testing.T) Server { return fakeServer(t, "no-plan") }, "returned no structured plan"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

@@ -19,7 +19,7 @@ func TestConnStringRoundTrip(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			cfg, err := pgx.ParseConfig(connString(test.host, test.db, test.user, test.port))
+			cfg, err := pgx.ParseConfig(ConnString(test.host, test.db, test.user, test.port))
 			if err != nil {
 				t.Fatalf("ParseConfig: %v", err)
 			}
@@ -32,7 +32,7 @@ func TestConnStringRoundTrip(t *testing.T) {
 }
 
 func TestConnStringKeepsPreferSSL(t *testing.T) {
-	cfg, err := pgx.ParseConfig(connString("localhost", "app", "bob", 5432))
+	cfg, err := pgx.ParseConfig(ConnString("localhost", "app", "bob", 5432))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -8,16 +8,28 @@ import (
 
 	"github.com/Phil-CST-BCIT/ipsql.git/internal/mcpclient"
 	"github.com/Phil-CST-BCIT/ipsql.git/internal/model"
+	"github.com/Phil-CST-BCIT/ipsql.git/internal/pg"
 )
 
 // MCP plans queries with an MCP server executable started for each request.
 type MCP struct {
-	server []string
+	server mcpclient.Server
 }
 
-// New returns an MCP planner that runs the server executable.
-func New(server string) MCP {
-	return MCP{server: []string{server}}
+// New returns an MCP planner that runs the server executable against the
+// same database as ipsql: conninfo is the connection string ipsql connected
+// with, and password the password it used. Both reach the server through its
+// environment, never through tool arguments, so the model cannot change them.
+func New(server, conninfo, password string) MCP {
+	return MCP{server: mcpclient.Server{
+		Command: []string{server},
+		Env: []string{
+			pg.ConnInfoEnv + "=" + conninfo,
+			// An empty value overrides any inherited one; the server then
+			// falls back to the password file, as ipsql's own lookup does.
+			"PGPASSWORD=" + password,
+		},
+	}}
 }
 
 // Plan returns PostgreSQL's estimated JSON plan for sql.
